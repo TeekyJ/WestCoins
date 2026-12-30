@@ -78,12 +78,34 @@ velocity data; each is one cached HTTP fetch), `--no-coflnet`,
 - **Local snapshots** — every scan stores order-book state; diffs between
   snapshots estimate true throughput and price baselines.
 
+## Minecraft mod (Fabric)
+
+The same engine ported to Java (`src/main/java/com/westcoins/`): MC 26.2,
+loader 0.19.5, fabric-api 0.161.2+26.2, Java 25. In-game commands:
+
+- `/westcoins scan [sort] [key=value...]` — live scan into chat. Sorts:
+  `best profit perday margin safety velocity`. Filters: `min-margin=1m`
+  `min-margin-pct=0.25` `min-velocity=100` `max-cost=50m` `min-safety=60`
+  `qty=16` `limit=15` `search=text` `no-undercut`.
+- `/westcoins item <ITEM_ID>` — order book, cheapest craft, margins,
+  velocity, inflation for one item.
+- `/westcoins help` — cheat sheet.
+
+**Getting the jar:** every push/PR runs `.github/workflows/build.yml`
+("Build Mod") which compiles the mod and uploads it as the **`westcoins-mod`**
+artifact. Download it from the run page (PR → Checks → run → Artifacts) —
+artifacts expire after 90 days. Local builds: `bash build.sh` (downloads a
+private JDK 25 + Gradle into `.tools/`), jar lands in `build/libs/`.
+
+On **each scan the mod fetches prices live** (Hypixel bazaar API) — nothing
+price-related is baked into the jar. Only the NEU recipe database (zip) and
+Coflnet weekly volumes (6h cache) are stored, in `<gameDir>/westcoins/`,
+alongside the snapshot history that powers velocity/inflation estimates.
+
 ## Roadmap
 
-- **In-game Fabric mod**: the engine (providers + scoring) is UI-free by
-  design. The mod can embed it directly or read `--json` exports/top lists
-  via a local file/HTTP feed from this tool. The ranking the mod shows in
-  chat/HUD is exactly the `best` sort above.
+- Fabric mod HUD summary (top flip pinned in-game) — engine is ready; needs
+  a HUD widget on top of the chat commands above.
 - Full AH scanning (currently `--source ah` checks an explicit item list
   against Coflnet average prices — experimental).
 - Time-of-day demand profiles from accumulated snapshot history.
