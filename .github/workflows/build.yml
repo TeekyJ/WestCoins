@@ -14,7 +14,16 @@ jobs:
           java-version: '25'
           distribution: 'temurin'
       - name: Build with Gradle
-        run: bash build.sh
+        run: |
+          set +e
+          bash build.sh > gradle-output.log 2>&1
+          status=$?
+          tail -n 120 gradle-output.log
+          if [ $status -ne 0 ]; then
+            echo "--- surfacing errors as annotations ---"
+            { grep -E "error:|FAILED|What went wrong|Could not|FAILURE|Exception|Caused by" gradle-output.log | tail -n 25; tail -n 25 gradle-output.log; } | while IFS= read -r line; do echo "::error::${line}"; done
+          fi
+          exit $status
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
         with:
