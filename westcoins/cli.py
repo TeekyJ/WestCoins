@@ -223,6 +223,10 @@ def run_scan_once(ctx: Context) -> list[Opportunity]:
         ctx.store.append(ctx.products)
         ctx.snapshot_rows = ctx.store.load()
 
+    eprint(
+        f"Bazaar prices fetched live · {len(ctx.products):,} products · "
+        f"{time.strftime('%H:%M:%S')}"
+    )
     return opps
 
 
