@@ -183,7 +183,16 @@ public final class ScanService {
 		return stats != null ? stats.avgSellPrice : null;
 	}
 
-	public static List<String> runScan(Params params, Consumer<String> progress) {
+	/** Structured scan outcome (GUI consumes this; chat formatting wraps it). */
+	public static final class ScanData {
+		public List<Opportunity> opportunities = List.of();
+		public int productCount;
+		public String fetchedAt = "";
+		public String error;
+	}
+
+	public static ScanData scanData(Params params, Consumer<String> progress) {
+		ScanData data = new ScanData();
 		try {
 			Loaded ctx = loadAll(progress);
 			progress.accept("§7Scoring crafted flips…");
@@ -220,22 +229,35 @@ public final class ScanService {
 
 			ctx.snapshots().append(ctx.products());
 
-			List<String> lines = new ArrayList<>();
-			lines.add("§6[WestCoins] §f" + params.sort + " sell-order flips · live prices "
-					+ LocalTime.now().format(TIME_FMT) + " · " + opps.size() + " matches");
-			if (opps.isEmpty()) {
-				lines.add("§7No matches. Lower --min-margin, or accumulate data with repeated scans.");
-				return lines;
-			}
-			for (Opportunity o : opps.subList(0, Math.min(params.limit, opps.size()))) {
-				lines.add(rowLine(o));
-			}
-			lines.add("§7/westcoins item <ID> for detail · /westcoins scan sort=profit min-margin=1m");
-			return lines;
+			data.opportunities = opps;
+			data.productCount = ctx.products().size();
+			data.fetchedAt = LocalTime.now().format(TIME_FMT);
+			return data;
 		} catch (Exception e) {
-			return List.of("§c[WestCoins] Scan failed: " + e.getMessage()
+			data.error = e.getMessage();
+			return data;
+		}
+	}
+
+	public static List<String> runScan(Params params, Consumer<String> progress) {
+		ScanData data = scanData(params, progress);
+		if (data.error != null) {
+			return List.of("§c[WestCoins] Scan failed: " + data.error
 					+ " §7(check your connection, then try again)");
 		}
+		List<Opportunity> opps = data.opportunities;
+		List<String> lines = new ArrayList<>();
+		lines.add("§6[WestCoins] §f" + params.sort + " sell-order flips · live prices "
+				+ data.fetchedAt + " · " + opps.size() + " matches");
+		if (opps.isEmpty()) {
+			lines.add("§7No matches. Lower --min-margin, or accumulate data with repeated scans.");
+			return lines;
+		}
+		for (Opportunity o : opps.subList(0, Math.min(params.limit, opps.size()))) {
+			lines.add(rowLine(o));
+		}
+		lines.add("§7/westcoins item <ID> for detail · /westcoins scan sort=profit min-margin=1m");
+		return lines;
 	}
 
 	private static String rowLine(Opportunity o) {

@@ -17,7 +17,7 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 public final class WestCoinsCommands {
 
 	private static final String HELP =
-			"/westcoins scan [sort] [key=value...] · /westcoins item <ITEM_ID> · /westcoins help"
+			"/westcoins opens the GUI · /westcoins scan [sort] [key=value...] (chat) · /westcoins item <ITEM_ID> · /westcoins help"
 					+ " — sorts: best profit perday margin safety velocity;"
 					+ " filters: min-margin=1m min-margin-pct=0.25 min-velocity=100 max-cost=50m min-safety=60 qty=16 limit=15 search=text no-undercut";
 
