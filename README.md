@@ -83,10 +83,14 @@ velocity data; each is one cached HTTP fetch), `--no-coflnet`,
 The same engine ported to Java (`src/main/java/com/westcoins/`): MC 26.2,
 loader 0.19.5, fabric-api 0.161.2+26.2, Java 25. In-game commands:
 
-- `/westcoins scan [sort] [key=value...]` — live scan into chat. Sorts:
-  `best profit perday margin safety velocity`. Filters: `min-margin=1m`
-  `min-margin-pct=0.25` `min-velocity=100` `max-cost=50m` `min-safety=60`
-  `qty=16` `limit=15` `search=text` `no-undercut`.
+- `/westcoins` — opens the **GUI**: scan button, sort buttons
+  (Best/Profit/day/Margin/Safety/Buys), safety filter, live search box,
+  scrollable table (wheel or ↑/↓), click a row for the detail block.
+  Sorting/searching/filtering is instant and local; only **Scan** refetches.
+- `/westcoins scan [sort] [key=value...]` — same scan printed into chat.
+  Sorts: `best profit perday margin safety velocity`. Filters:
+  `min-margin=1m` `min-margin-pct=0.25` `min-velocity=100` `max-cost=50m`
+  `min-safety=60` `qty=16` `limit=15` `search=text` `no-undercut`.
 - `/westcoins item <ITEM_ID>` — order book, cheapest craft, margins,
   velocity, inflation for one item.
 - `/westcoins help` — cheat sheet.
