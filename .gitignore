@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.westcoins-cache/
+exports/
+*.html
+
+# Java / Fabric mod build
+build/
+.gradle/
+.tools/
+run/
