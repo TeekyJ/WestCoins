@@ -171,10 +171,10 @@ public final class ScanService {
 		if (stats != null && stats.weeklyInstaBuys != null) {
 			return VelocityInfo.of(stats.weeklyInstaBuys / 7.0, "coflnet");
 		}
-		// Hypixel quick_status sellMovingWeek is real 7-day bazaar throughput.
+		// Hypixel quick_status buyMovingWeek = units bought instantly over 7 days.
 		BazaarProduct product = ctx.products().get(itemId);
-		if (product != null && product.sellMovingWeek > 0) {
-			return VelocityInfo.of(product.sellMovingWeek / 7.0, "bazaar-moving");
+		if (product != null && product.instaBuysWeek > 0) {
+			return VelocityInfo.of(product.instaBuysWeek / 7.0, "bazaar-moving");
 		}
 		VelocityInfo snap = ctx.snapshots().velocityEstimate(itemId, ctx.rows());
 		return snap.known() ? snap : VelocityInfo.NONE;
@@ -185,7 +185,8 @@ public final class ScanService {
 		if (snap != null) {
 			return snap;
 		}
-		return stats != null ? stats.avgSellPrice : null;
+		// Coflnet "Avg Buy Price" is the offer-side average, the same side as insta-buy.
+		return stats != null ? stats.avgBuyPrice : null;
 	}
 
 	/** Structured scan outcome (GUI consumes this; chat formatting wraps it). */
@@ -294,8 +295,8 @@ public final class ScanService {
 				lines.add("§7Not currently listed on the bazaar API.");
 			} else {
 				lines.add("§7Insta-buy §f" + fmtCoins(product.instaBuy) + " §7· insta-sell §f" + fmtCoins(product.instaSell));
-				lines.add("§7Open sell vol §f" + fmtNum(product.sellVolume) + " §7· buy vol §f" + fmtNum(product.buyVolume));
-				lines.add("§7Top offers: §f" + bookLine(product.sellBook) + " §7· top bids: §f" + bookLine(product.buyBook));
+				lines.add("§7Open sell offers §f" + fmtNum(product.offerVolume) + " units §7· buy orders §f" + fmtNum(product.bidVolume) + " units");
+				lines.add("§7Top offers: §f" + bookLine(product.offerBook) + " §7· top bids: §f" + bookLine(product.bidBook));
 			}
 
 			List<Recipe> recipes = ctx.book().recipes.getOrDefault(itemId, List.of());

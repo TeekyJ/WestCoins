@@ -38,15 +38,15 @@ def make_book(recipes):
     return book
 
 
-def make_product(item_id, insta_buy, insta_sell, sell_volume=1000, sell_book=None, buy_book=None):
+def make_product(item_id, insta_buy, insta_sell, offer_volume=1000, offer_book=None, bid_book=None):
     return BazaarProduct(
         item_id=item_id,
         insta_buy=insta_buy,
         insta_sell=insta_sell,
-        sell_volume=sell_volume,
-        buy_volume=500,
-        sell_book=sell_book if sell_book is not None else [(insta_buy, sell_volume)],
-        buy_book=buy_book if buy_book is not None else [(insta_sell, 500)],
+        offer_volume=offer_volume,
+        bid_volume=500,
+        offer_book=offer_book if offer_book is not None else [(insta_buy, offer_volume)],
+        bid_book=bid_book if bid_book is not None else [(insta_sell, 500)],
     )
 
 
@@ -136,62 +136,127 @@ class TestCostEngine(unittest.TestCase):
 # Hypixel payload parsing
 # ---------------------------------------------------------------------------
 
+# Live Hypixel payload, trimmed: CORRUPTED_BAIT on 2026-12-31. Coflnet's item
+# page for the same snapshot shows Buy price 199.9 / Buy volume 1,497,678 /
+# 698,368 insta-buys per week, and Sell price 1.9 / Sell volume 491,763 /
+# 1,083,630 insta-sells per week. Those match buy_summary, buy*, and sell*.
+BAIT_PAYLOAD = {
+    "success": True,
+    "products": {
+        "CORRUPTED_BAIT": {
+            "product_id": "CORRUPTED_BAIT",
+            "sell_summary": [  # buy orders, highest first
+                {"amount": 62382, "pricePerUnit": 1.9, "orders": 1},
+                {"amount": 808, "pricePerUnit": 1.8, "orders": 1},
+                {"amount": 67929, "pricePerUnit": 0.5, "orders": 1},
+            ],
+            "buy_summary": [  # sell offers, cheapest first
+                {"amount": 10888, "pricePerUnit": 199.9, "orders": 5},
+                {"amount": 50138, "pricePerUnit": 245.8, "orders": 1},
+                {"amount": 512, "pricePerUnit": 246.0, "orders": 1},
+            ],
+            "quick_status": {
+                "productId": "CORRUPTED_BAIT",
+                "sellPrice": 1.9, "sellVolume": 491763, "sellMovingWeek": 1083630, "sellOrders": 11,
+                "buyPrice": 237.610716743683, "buyVolume": 1497678, "buyMovingWeek": 698368, "buyOrders": 439,
+            },
+        }
+    },
+}
+
+# Live Hypixel payload, trimmed: FACTION_RABBIT_WALKER. Its bid book has a
+# 256-unit order at 0.1 coins. A max() over bids must ignore it.
+RABBIT_PAYLOAD = {
+    "success": True,
+    "products": {
+        "FACTION_RABBIT_WALKER": {
+            "product_id": "FACTION_RABBIT_WALKER",
+            "sell_summary": [
+                {"amount": 32, "pricePerUnit": 600000.2, "orders": 1},
+                {"amount": 4, "pricePerUnit": 57861.9, "orders": 1},
+                {"amount": 256, "pricePerUnit": 0.1, "orders": 1},
+            ],
+            "buy_summary": [
+                {"amount": 1, "pricePerUnit": 1047294.9, "orders": 1},
+                {"amount": 1, "pricePerUnit": 1047295.0, "orders": 1},
+                {"amount": 2, "pricePerUnit": 1369108.0, "orders": 1},
+            ],
+            "quick_status": {
+                "productId": "FACTION_RABBIT_WALKER",
+                "sellPrice": 600000.2, "sellVolume": 308, "sellMovingWeek": 26, "sellOrders": 7,
+                "buyPrice": 1047295.05, "buyVolume": 167, "buyMovingWeek": 31, "buyOrders": 144,
+            },
+        }
+    },
+}
+
+
 class TestBazaarParsing(unittest.TestCase):
-    def test_quick_status_wins_over_stale_summary_dust(self):
+    def test_bait_best_levels_match_coflnet_buy_and_sell_prices(self):
+        p = parse_bazaar_payload(BAIT_PAYLOAD)["CORRUPTED_BAIT"]
+        self.assertEqual(p.insta_buy, 199.9)   # lowest sell offer (Coflnet "Buy price")
+        self.assertEqual(p.insta_sell, 1.9)    # highest buy order (Coflnet "Sell price")
+        self.assertEqual(p.offer_volume, 1497678)  # quick_status.buyVolume
+        self.assertEqual(p.bid_volume, 491763)     # quick_status.sellVolume
+        self.assertEqual(p.insta_buys_week, 698368.0)   # buyMovingWeek = insta-buys
+        self.assertEqual(p.insta_sells_week, 1083630.0)  # sellMovingWeek = insta-sells
+        self.assertEqual(p.depth_at_or_below_best(), 1497678)
+        self.assertEqual(p.offer_orders, 439)
+        self.assertEqual(p.bid_orders, 11)
+
+    def test_insta_sell_ignores_dust_bid_and_insta_buy_is_lowest_offer(self):
+        p = parse_bazaar_payload(RABBIT_PAYLOAD)["FACTION_RABBIT_WALKER"]
+        self.assertEqual(p.insta_buy, 1047294.9)  # not the 1,369,108 top offer
+        self.assertEqual(p.insta_sell, 600000.2)  # not the 0.1 dust bid
+        self.assertLess(p.insta_sell, p.insta_buy)  # a live book never crosses
+
+    def test_best_offer_is_used_not_the_volume_weighted_average(self):
+        # quick_status buyPrice (weighted average) is above the best offer, so
+        # the best offer must be used, not the averaged price.
+        p = parse_bazaar_payload(BAIT_PAYLOAD)["CORRUPTED_BAIT"]
+        self.assertLess(p.insta_buy, 237.61)
+
+    def test_falls_back_to_quick_status_with_correct_sides(self):
         payload = {
             "success": True,
             "products": {
                 "X": {
                     "product_id": "X",
                     "quick_status": {
-                        "sellPrice": 600000.2, "buyPrice": 1047295.05,
-                        "sellVolume": 308, "buyVolume": 167,
-                        "sellOrders": 7, "buyOrders": 144,
-                        "sellMovingWeek": 26, "buyMovingWeek": 30,
+                        "buyPrice": 3000000.0,  # offer side -> insta-buy
+                        "sellPrice": 2500000.0,  # bid side -> insta-sell
+                        "buyVolume": 40, "sellVolume": 10,
                     },
-                    # summary contains stale dust levels that must NOT win
-                    "sell_summary": [
-                        {"pricePerUnit": 600000.2, "amount": 32, "orders": 1},
-                        {"pricePerUnit": 57862.0, "amount": 1, "orders": 1},
-                        {"pricePerUnit": 0.1, "amount": 256, "orders": 1},
-                    ],
-                    "buy_summary": [
-                        {"pricePerUnit": 1369108.1, "amount": 2, "orders": 1},
-                        {"pricePerUnit": 1047295.05, "amount": 1, "orders": 1},
-                    ],
                 }
             },
         }
-        products = parse_bazaar_payload(payload)
-        p = products["X"]
-        self.assertEqual(p.insta_buy, 600000.2)     # quick_status.sellPrice
-        self.assertEqual(p.insta_sell, 1047295.05)  # quick_status.buyPrice
-        self.assertEqual(p.depth_at_or_below_best(), 308)  # official sell depth
-        self.assertEqual(p.sell_moving_week, 26.0)
-        self.assertEqual(p.buy_moving_week, 30.0)
+        p = parse_bazaar_payload(payload)["X"]
+        self.assertEqual(p.insta_buy, 3000000.0)
+        self.assertEqual(p.insta_sell, 2500000.0)
+        self.assertEqual(p.offer_volume, 40)
+        self.assertEqual(p.bid_volume, 10)
 
-    def test_falls_back_to_summaries_without_quick_status(self):
+    def test_summary_fallback_when_quick_status_missing(self):
         payload = {
             "success": True,
             "products": {
                 "X": {
                     "product_id": "X",
-                    "sell_summary": [
-                        {"pricePerUnit": 500.0, "amount": 10, "orders": 1},
-                        {"pricePerUnit": 450.0, "amount": 30, "orders": 2},
+                    "sell_summary": [  # buy orders, unsorted on purpose
+                        {"pricePerUnit": 100.0, "amount": 7},
+                        {"pricePerUnit": 300.0, "amount": 3},
                     ],
-                    "buy_summary": [
-                        {"pricePerUnit": 100.0, "amount": 7, "orders": 1},
-                        {"pricePerUnit": 300.0, "amount": 3, "orders": 1},
+                    "buy_summary": [  # sell offers, unsorted on purpose
+                        {"pricePerUnit": 500.0, "amount": 10},
+                        {"pricePerUnit": 450.0, "amount": 30},
                     ],
                 }
             },
         }
-        products = parse_bazaar_payload(payload)
-        p = products["X"]
+        p = parse_bazaar_payload(payload)["X"]
         self.assertEqual(p.insta_buy, 450.0)   # cheapest sell offer
         self.assertEqual(p.insta_sell, 300.0)  # highest buy order
-        self.assertEqual(p.sell_volume, 0)
+        self.assertEqual(p.offer_volume, 0)
         self.assertEqual(p.depth_at_or_below_best(), 0)
 
 

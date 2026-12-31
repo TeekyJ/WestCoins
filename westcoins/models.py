@@ -7,28 +7,38 @@ from dataclasses import dataclass, field
 
 @dataclass
 class BazaarProduct:
-    """One product from the Hypixel bazaar API order books."""
+    """One product from the Hypixel bazaar API order books.
+
+    Naming follows what a taker does, matching Hypixel's ``buy_summary`` /
+    ``sell_summary`` and the in-game Bazaar:
+
+    * ``buy_summary``  = sell offers  (what an instant *buy* pays, lowest first)
+    * ``sell_summary`` = buy orders   (what an instant *sell* receives, highest first)
+    * ``quick_status.buy*``  describes the offer side  (buyPrice, buyVolume, buyMovingWeek…)
+    * ``quick_status.sell*`` describes the bid side    (sellPrice, sellVolume, sellMovingWeek…)
+    """
 
     item_id: str
-    insta_buy: float  # quick_status.sellPrice — authoritative insta-buy price
-    insta_sell: float  # quick_status.buyPrice — authoritative insta-sell price
-    sell_volume: int = 0  # open sell depth (quick_status.sellVolume)
-    buy_volume: int = 0  # open buy depth (quick_status.buyVolume)
-    sell_orders: int = 0
-    buy_orders: int = 0
-    sell_moving_week: float = 0.0  # real 7-day sell throughput (quick_status)
-    buy_moving_week: float = 0.0  # real 7-day buy throughput (quick_status)
-    # (price, amount) pairs (display only; summaries contain stale dust levels)
-    sell_book: list[tuple[float, int]] = field(default_factory=list)
-    buy_book: list[tuple[float, int]] = field(default_factory=list)
+    # Best level of each side. insta_buy is the lowest sell offer, insta_sell
+    # the highest buy order. A live book never has a bid above an offer.
+    insta_buy: float
+    insta_sell: float
+    offer_volume: int = 0  # units in open sell offers (quick_status.buyVolume)
+    bid_volume: int = 0  # units in open buy orders (quick_status.sellVolume)
+    offer_orders: int = 0
+    bid_orders: int = 0
+    insta_buys_week: float = 0.0  # units bought instantly over 7 days (quick_status.buyMovingWeek)
+    insta_sells_week: float = 0.0  # units sold instantly over 7 days (quick_status.sellMovingWeek)
+    # (price, amount) pairs, display + fallback only
+    offer_book: list[tuple[float, int]] = field(default_factory=list)  # cheapest first
+    bid_book: list[tuple[float, int]] = field(default_factory=list)  # highest first
 
     def depth_at_or_below_best(self) -> int:
-        """Queue depth: quick_status.sellVolume is the official open sell depth.
+        """Queue ahead of a new sell offer: units already in open sell offers.
 
-        The sell_summary book also contains stale dust orders (e.g. 256 units
-        at 0.1 coins) that poison a naive sum, so prefer the official number.
+        quick_status.buyVolume is the official total for the offer side.
         """
-        return self.sell_volume
+        return self.offer_volume
 
 
 @dataclass

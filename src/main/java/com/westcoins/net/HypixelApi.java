@@ -15,9 +15,18 @@ import java.util.Map;
 
 /**
  * Hypixel official API (public bazaar endpoint, no key needed).
- * quick_status: sellPrice = lowest sell offer (insta-buy),
- * buyPrice = highest buy order (insta-sell),
- * sellVolume/buyVolume = open order depth (NOT throughput).
+ *
+ * Side semantics (checked against live payloads and against Coflnet's
+ * "Buy information" / "Sell information" blocks for the same items):
+ * <ul>
+ *   <li>buy_summary = sell offers, lowest first. Cheapest = insta-buy price.</li>
+ *   <li>sell_summary = buy orders, highest first. Best = insta-sell price.</li>
+ *   <li>quick_status.buy* = offer side (buyPrice, buyVolume, buyMovingWeek = insta-buys).</li>
+ *   <li>quick_status.sell* = bid side (sellPrice, sellVolume, sellMovingWeek = insta-sells).</li>
+ * </ul>
+ * quick_status prices are volume-weighted averages over the top of the book,
+ * not the best price, so the best level of each summary is used and quick_status
+ * is only a fallback when a summary is empty.
  */
 public final class HypixelApi {
 
@@ -49,33 +58,27 @@ public final class HypixelApi {
 			JsonObject qs = data.has("quick_status") && data.get("quick_status").isJsonObject()
 					? data.getAsJsonObject("quick_status") : new JsonObject();
 
-			List<BazaarProduct.Level> sellBook = parseBook(data, "sell_summary");
-			sellBook.sort(Comparator.comparingDouble(BazaarProduct.Level::price));
-			List<BazaarProduct.Level> buyBook = parseBook(data, "buy_summary");
-			buyBook.sort((a, b) -> Double.compare(b.price(), a.price()));
+			// buy_summary = sell offers (cheapest first); the cheapest is the insta-buy price.
+			List<BazaarProduct.Level> offerBook = parseBook(data, "buy_summary");
+			offerBook.sort(Comparator.comparingDouble(BazaarProduct.Level::price));
+			// sell_summary = buy orders (highest first); the best one is the insta-sell price.
+			List<BazaarProduct.Level> bidBook = parseBook(data, "sell_summary");
+			bidBook.sort((a, b) -> Double.compare(b.price(), a.price()));
 
-			// quick_status.sellPrice / buyPrice are the authoritative insta-buy /
-			// insta-sell prices. The order-book summaries also contain stale dust
-			// levels (e.g. 256 units at 0.1 coins) that poison naive min/max picks,
-			// so only fall back to them when quick_status is missing.
-			double instaBuy = optDouble(qs, "sellPrice", 0);
-			if (instaBuy <= 0 && !sellBook.isEmpty()) {
-				instaBuy = sellBook.get(0).price();
-			}
-			double instaSell = optDouble(qs, "buyPrice", 0);
-			if (instaSell <= 0 && !buyBook.isEmpty()) {
-				instaSell = buyBook.get(0).price();
-			}
+			double instaBuy = !offerBook.isEmpty() && offerBook.get(0).price() > 0
+					? offerBook.get(0).price() : optDouble(qs, "buyPrice", 0);
+			double instaSell = !bidBook.isEmpty() && bidBook.get(0).price() > 0
+					? bidBook.get(0).price() : optDouble(qs, "sellPrice", 0);
 
 			products.put(itemId, new BazaarProduct(
 					itemId, instaBuy, instaSell,
-					(int) optDouble(qs, "sellVolume", 0),
 					(int) optDouble(qs, "buyVolume", 0),
-					(int) optDouble(qs, "sellOrders", 0),
+					(int) optDouble(qs, "sellVolume", 0),
 					(int) optDouble(qs, "buyOrders", 0),
-					optDouble(qs, "sellMovingWeek", 0),
+					(int) optDouble(qs, "sellOrders", 0),
 					optDouble(qs, "buyMovingWeek", 0),
-					sellBook, buyBook));
+					optDouble(qs, "sellMovingWeek", 0),
+					offerBook, bidBook));
 		}
 		return products;
 	}

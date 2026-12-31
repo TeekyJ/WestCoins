@@ -35,7 +35,7 @@ console command.
 | Craft/u | Cheapest way to *craft* one unit, recursively expanding recipes and insta-buying ingredients (also `--patient-costs` for buy-order ingredient prices) |
 | SellOrd | Lowest sell offer — the price your sell order fills at |
 | Margin/u | `SellOrd × (1 − 1.25% bazaar tax) − Craft` |
-| Buys/day | Estimated insta-buys/day (demand). Coflnet weekly volume ÷ 7, else snapshot-based lower bound, else `—` |
+| Buys/day | Estimated insta-buys/day (demand). Coflnet weekly insta-buys ÷ 7, else Hypixel `buyMovingWeek` ÷ 7, else snapshot-based lower bound, else `—` |
 | Infl | Current price ÷ baseline (median of past snapshots, else Coflnet long-run average). >1.25× = spiked, likely won't sell through |
 | Exp/day | Margin × expected units/day, adjusted for velocity, queue depth and inflation. Assumes you relist as batches fill |
 | Clear | Days to sell one batch of `--qty` (default 16) at that rate |
@@ -72,10 +72,17 @@ velocity data; each is one cached HTTP fetch), `--no-coflnet`,
 ## Data sources (all public/free)
 
 - **Hypixel API** — live bazaar order books (`/v2/skyblock/bazaar`, no key).
+  Prices come from the best level of each side: `buy_summary` is sell offers
+  (lowest = **insta-buy** price, what we list at and what crafting ingredients
+  cost), `sell_summary` is buy orders (highest = **insta-sell** price). The
+  `quick_status` fields are weighted averages, so they are only a fallback.
+  `quick_status.buy*` is the offer side (`buyVolume` = queue ahead of a listing,
+  `buyMovingWeek` = insta-buys over 7 days); `quick_status.sell*` is the bid side.
 - **NEU-REPO (GitHub)** — item recipes + names; downloaded once, cached.
 - **Coflnet** — real weekly insta-buy volumes scraped from item pages,
   cached 6h on disk. Only the top-margin shortlist is fetched per scan.
-- **Local snapshots** — every scan stores order-book state; diffs between
+- **Local snapshots** — every scan stores order-book state (`snapshots-v2.jsonl`;
+  the older `snapshots.jsonl` had the sides swapped and is ignored); diffs between
   snapshots estimate true throughput and price baselines.
 
 ## Minecraft mod (Fabric)

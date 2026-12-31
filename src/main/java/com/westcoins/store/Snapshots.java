@@ -19,10 +19,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Local snapshot store (<cacheDir>/snapshots.jsonl). Every scan appends one
+ * Local snapshot store (<cacheDir>/snapshots-v2.jsonl). Every scan appends one
  * line with order-book state. Diffs between snapshots give a lower-bound
- * velocity estimate (sell volume that disappeared = filled insta-buys) and
+ * velocity estimate (sell-offer volume that disappeared = filled insta-buys) and
  * median price baselines for inflation detection.
+ *
+ * v2 columns: [insta_buy, insta_sell, offer_volume, bid_volume]. The v1 file
+ * (snapshots.jsonl) had the sides swapped, so it is never read.
  */
 public final class Snapshots {
 
@@ -32,7 +35,7 @@ public final class Snapshots {
 	private final Path file;
 
 	public Snapshots(Path cacheDir) {
-		this.file = cacheDir.resolve("snapshots.jsonl");
+		this.file = cacheDir.resolve("snapshots-v2.jsonl");
 	}
 
 	public void append(Map<String, BazaarProduct> products) {
@@ -43,8 +46,8 @@ public final class Snapshots {
 				JsonArray arr = new JsonArray();
 				arr.add(product.instaBuy);
 				arr.add(product.instaSell);
-				arr.add(product.sellVolume);
-				arr.add(product.buyVolume);
+				arr.add(product.offerVolume);
+				arr.add(product.bidVolume);
 				p.add(product.itemId, arr);
 			}
 			JsonObject row = new JsonObject();
@@ -89,7 +92,7 @@ public final class Snapshots {
 		return rows;
 	}
 
-	/** Lower-bound insta-buys/day from sell-volume drops between snapshots. */
+	/** Lower-bound insta-buys/day from sell-offer volume drops between snapshots. */
 	public VelocityInfo velocityEstimate(String itemId, List<Row> rows) {
 		if (rows == null || rows.size() < 2) {
 			return VelocityInfo.NONE;

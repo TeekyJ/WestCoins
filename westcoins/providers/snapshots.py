@@ -25,7 +25,9 @@ from ..models import BazaarProduct, VelocityInfo
 
 class SnapshotStore:
     def __init__(self, cache_dir: Path):
-        self.path = Path(cache_dir) / "snapshots.jsonl"
+        # v2: columns are [insta_buy, insta_sell, offer_volume, bid_volume].
+        # v1 files (snapshots.jsonl) stored the sides swapped, so never mix them.
+        self.path = Path(cache_dir) / "snapshots-v2.jsonl"
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def append(self, products: dict[str, BazaarProduct], ts: float | None = None) -> None:
@@ -33,7 +35,7 @@ class SnapshotStore:
         row = {
             "ts": ts if ts is not None else time.time(),
             "p": {
-                item_id: [p.insta_buy, p.insta_sell, p.sell_volume, p.buy_volume]
+                item_id: [p.insta_buy, p.insta_sell, p.offer_volume, p.bid_volume]
                 for item_id, p in products.items()
             },
         }
@@ -64,7 +66,7 @@ class SnapshotStore:
         return rows
 
     def velocity_estimate(self, item_id: str, rows: list | None = None) -> VelocityInfo:
-        """Lower-bound insta-buys/day from sell-volume drops between snapshots."""
+        """Lower-bound insta-buys/day from sell-offer volume drops between snapshots."""
         if rows is None:
             rows = self.load()
         if len(rows) < 2:
@@ -78,7 +80,7 @@ class SnapshotStore:
             if not entry:
                 prev_vol = None
                 continue
-            vol = float(entry[2])
+            vol = float(entry[2])  # offer volume: units taken from sell offers
             if first_ts is None:
                 first_ts = ts
             last_ts = ts

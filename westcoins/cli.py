@@ -152,14 +152,16 @@ class Context:
                         weekly_insta_buys=stats["weekly_insta_buys"],
                         weekly_insta_sells=stats.get("weekly_insta_sells"),
                     )
-                baseline = stats.get("avg_sell_price")
+                # Coflnet "Avg Buy Price" is the offer-side average, the same side
+                # as insta_buy, so it is the right inflation baseline.
+                baseline = stats.get("avg_buy_price")
 
         if velocity.per_day is None and self.products:
-            # Hypixel quick_status sellMovingWeek is real 7-day bazaar throughput.
+            # Hypixel quick_status buyMovingWeek = units bought instantly, 7 days.
             prod = self.products.get(item_id)
-            if prod is not None and prod.sell_moving_week > 0:
+            if prod is not None and prod.insta_buys_week > 0:
                 velocity = VelocityInfo(
-                    per_day=prod.sell_moving_week / 7.0,
+                    per_day=prod.insta_buys_week / 7.0,
                     source="bazaar-moving",
                 )
 
@@ -409,9 +411,9 @@ def run_item(ctx: Context, item_id: str, qty: int) -> int:
     else:
         print(f"  Insta-buy (lowest sell offer): {fmt_coins(product.insta_buy)}")
         print(f"  Insta-sell (highest buy order): {fmt_coins(product.insta_sell)}")
-        print(f"  Open sell volume: {product.sell_volume:,}  buy volume: {product.buy_volume:,}")
-        print("  Top sell offers:", ", ".join(f"{fmt_coins(p)}×{a}" for p, a in product.sell_book[:5]) or "—")
-        print("  Top buy orders:  ", ", ".join(f"{fmt_coins(p)}×{a}" for p, a in product.buy_book[:5]) or "—")
+        print(f"  Open sell offers: {product.offer_volume:,} units  buy orders: {product.bid_volume:,} units")
+        print("  Top sell offers:", ", ".join(f"{fmt_coins(p)}×{a}" for p, a in product.offer_book[:5]) or "—")
+        print("  Top buy orders:  ", ", ".join(f"{fmt_coins(p)}×{a}" for p, a in product.bid_book[:5]) or "—")
 
     recipes = ctx.book.recipes.get(item_id, [])
     if not recipes:
