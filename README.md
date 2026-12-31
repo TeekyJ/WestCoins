@@ -32,7 +32,7 @@ console command.
 
 | Field | Meaning |
 |---|---|
-| Craft/u | Cheapest way to *craft* one unit, recursively expanding recipes and insta-buying ingredients (also `--patient-costs` for buy-order ingredient prices) |
+| Craft/u | Cheapest way to *craft* one unit at batch size `--qty` (default 16): recipes are expanded recursively and each ingredient is priced for the units the batch consumes, by walking its order book (80 Flawed Sapphire = the cheapest 80 offers, not the single best offer). `/westcoins item` also shows the 1-unit craft and a buy-every-ingredient cost (also `--patient-costs` for buy-order ingredient prices) |
 | SellOrd | Lowest sell offer — the price your sell order fills at |
 | Margin/u | `SellOrd × (1 − 1.25% bazaar tax) − Craft` |
 | Buys/day | Estimated insta-buys/day (demand). Coflnet weekly insta-buys ÷ 7, else Hypixel `buyMovingWeek` ÷ 7, else snapshot-based lower bound, else `—` |

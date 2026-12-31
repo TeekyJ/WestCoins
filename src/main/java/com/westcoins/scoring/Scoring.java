@@ -71,7 +71,7 @@ public final class Scoring {
 		if (sellPrice <= 0) {
 			return null;
 		}
-		double craftCost = engine.craftCost(product.itemId, "insta");
+		double craftCost = engine.craftCost(product.itemId, "insta", qty);
 		if (!Double.isFinite(craftCost) || craftCost <= 0) {
 			return null;
 		}
@@ -81,7 +81,7 @@ public final class Scoring {
 		opp.name = book.displayName(product.itemId);
 		opp.craftCost = craftCost;
 		if (computePatient) {
-			double patient = engine.craftCost(product.itemId, "patient");
+			double patient = engine.craftCost(product.itemId, "patient", qty);
 			opp.craftCostPatient = Double.isFinite(patient) ? patient : Double.NaN;
 		}
 		opp.sellPrice = sellPrice;

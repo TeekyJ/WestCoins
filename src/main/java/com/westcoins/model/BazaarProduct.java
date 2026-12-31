@@ -57,6 +57,20 @@ public final class BazaarProduct {
 		this.bidBook = bidBook;
 	}
 
+	/** Offer book used to price bulk insta-buys of this product. */
+	public OfferBook costingBook() {
+		List<Level> levels;
+		if (!offerBook.isEmpty()) {
+			levels = offerBook;
+		} else if (instaBuy > 0) {
+			// Summary missing: price at the best offer, but only up to the known volume.
+			levels = List.of(new Level(instaBuy, 0));
+		} else {
+			levels = List.of();
+		}
+		return new OfferBook(levels, offerVolume);
+	}
+
 	/**
 	 * Queue ahead of a new sell offer: units already in open sell offers.
 	 * quick_status.buyVolume is the official total for the offer side.

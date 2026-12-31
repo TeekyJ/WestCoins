@@ -90,13 +90,13 @@ def evaluate_product(
     if sell_price <= 0:
         return None
 
-    craft_cost = engine.craft_cost(product.item_id, "insta")
+    craft_cost = engine.craft_cost(product.item_id, "insta", qty)
     if not math.isfinite(craft_cost) or craft_cost <= 0:
         return None
 
     craft_patient = None
     if compute_patient:
-        patient = engine.craft_cost(product.item_id, "patient")
+        patient = engine.craft_cost(product.item_id, "patient", qty)
         craft_patient = patient if math.isfinite(patient) else None
 
     after_tax_sell = sell_price * (1.0 - BAZAAR_TAX_RATE)

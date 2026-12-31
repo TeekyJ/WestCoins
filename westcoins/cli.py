@@ -83,6 +83,19 @@ def eprint(*args):
 # context loading (shared by scan/item)
 # --------------------------------------------------------------------------
 
+def build_engine(book: RecipeBook, products: dict[str, BazaarProduct]) -> CostEngine:
+    """Cost engine over the current bazaar books (depth-aware insta-buys)."""
+    insta_map = {i: p.insta_buy for i, p in products.items() if p.insta_buy > 0}
+    patient_map = {i: p.insta_sell for i, p in products.items() if p.insta_sell > 0}
+    offer_books = {i: p.costing_book() for i, p in products.items()}
+    return CostEngine(
+        book,
+        {"insta": insta_map, "patient": patient_map},
+        npc_buy=book.npc_buy or None,
+        offer_books=offer_books,
+    )
+
+
 class Context:
     def __init__(self, ns: argparse.Namespace):
         self.ns = ns
@@ -111,14 +124,7 @@ class Context:
             except Exception:
                 pass  # names are cosmetic; NEU names already cover most items
 
-        # --- price maps for the cost engine ---
-        insta_map = {i: p.insta_buy for i, p in self.products.items() if p.insta_buy > 0}
-        patient_map = {i: p.insta_sell for i, p in self.products.items() if p.insta_sell > 0}
-        self.engine = CostEngine(
-            self.book,
-            {"insta": insta_map, "patient": patient_map},
-            npc_buy=self.book.npc_buy or None,
-        )
+        self.engine = build_engine(self.book, self.products)
 
         # --- snapshots ---
         self.store = None if ns.no_snapshots else SnapshotStore(self.cache_dir)
@@ -264,7 +270,7 @@ def run_ah_scan(ctx: Context) -> list[Opportunity]:
 
     out: list[Opportunity] = []
     for item_id in item_ids:
-        craft = ctx.engine.craft_cost(item_id, "insta")
+        craft = ctx.engine.craft_cost(item_id, "insta", ns.qty)
         if not math.isfinite(craft):
             continue
         stats = None if ns.no_coflnet else ctx.coflnet.get_stats(item_id)
@@ -420,29 +426,30 @@ def run_item(ctx: Context, item_id: str, qty: int) -> int:
         print("  No crafting recipe in NEU data (dropped/bought item).")
         return 0
 
-    insta_map = {i: p.insta_buy for i, p in ctx.products.items() if p.insta_buy > 0}
+    engine = ctx.engine
+    qty = max(1, qty)
     best_recipe, best_cost = None, math.inf
     for recipe in recipes:
-        total, ok = 0.0, True
-        for ing_id, count in recipe.ingredients:
-            c = ctx.engine.unit_cost(ing_id, "insta")
-            if not math.isfinite(c):
-                ok = False
-                break
-            total += c * count
-        if ok and total / recipe.output_count < best_cost:
-            best_cost, best_recipe = total / recipe.output_count, recipe
+        c = engine.recipe_cost(recipe, qty, "insta")
+        if c < best_cost:
+            best_cost, best_recipe = c, recipe
     if best_recipe is None:
         print("  Recipe exists but ingredients lack bazaar prices right now.")
         return 0
 
-    print(f"  Cheapest craft (insta-buy materials): {fmt_coins(best_cost)}/unit"
-          f"  (output ×{best_recipe.output_count})")
+    single = engine.craft_cost(item_id, "insta", 1)
+    buy_only = engine.buy_only_cost(item_id, "insta", 1)
+    print(f"  Cheapest craft, batch of {qty}: {fmt_coins(best_cost)}/unit")
+    print(f"  Cheapest craft, 1 unit: {fmt_coins(single)}/unit"
+          f"  ·  buy every ingredient, 1 unit: {fmt_coins(buy_only)}/unit")
+    batches = -(-qty // best_recipe.output_count)
+    print("  Ingredients for the batch (priced at the depth consumed):")
     for ing_id, count in best_recipe.ingredients:
-        unit = ctx.engine.unit_cost(ing_id, "insta")
+        need = count * batches
+        unit = engine.unit_cost(ing_id, "insta", need)
         ing_name = ctx.book.display_name(ing_id)
         price_txt = fmt_coins(unit) if math.isfinite(unit) else "no price"
-        print(f"    {count:>5}× {ing_name} [{ing_id}] @ {price_txt}")
+        print(f"    {need:>6}× {ing_name} [{ing_id}] @ {price_txt}/unit")
 
     if product is not None and product.insta_buy > 0:
         velocity, baseline = ctx.resolve_velocity_baseline(item_id, allow_network=True)
@@ -455,7 +462,6 @@ def run_item(ctx: Context, item_id: str, qty: int) -> int:
         if baseline:
             print(f"  Baseline median: {fmt_coins(baseline)}  inflation: "
                   f"{product.insta_buy / baseline:.2f}x")
-        _ = (insta_map, qty)  # reserved for future batch maths
     return 0
 
 
@@ -559,14 +565,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if not ns.bazaar_json:
                 ctx.products = hypixel_provider.fetch_bazaar_products()
-                ctx.engine = CostEngine(
-                    ctx.book,
-                    {
-                        "insta": {i: p.insta_buy for i, p in ctx.products.items() if p.insta_buy > 0},
-                        "patient": {i: p.insta_sell for i, p in ctx.products.items() if p.insta_sell > 0},
-                    },
-                    npc_buy=ctx.book.npc_buy or None,
-                )
+                ctx.engine = build_engine(ctx.book, ctx.products)
         except Exception as exc:
             eprint(f"Refresh failed ({exc}); continuing with stale prices.")
 

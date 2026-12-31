@@ -2,6 +2,7 @@ package com.westcoins.scan;
 
 import com.westcoins.WestCoinsMod;
 import com.westcoins.model.BazaarProduct;
+import com.westcoins.model.OfferBook;
 import com.westcoins.model.Opportunity;
 import com.westcoins.model.Recipe;
 import com.westcoins.model.VelocityInfo;
@@ -19,7 +20,6 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +29,8 @@ import java.util.function.Consumer;
 public final class ScanService {
 
 	private static final int ENRICH_LIMIT = 120;
+	/** Batch size used by /westcoins item for the batch-priced craft cost. */
+	private static final int ITEM_BATCH_QTY = 16;
 	private static final Set<String> SORTS = Set.of("best", "profit", "perday", "margin", "safety", "velocity");
 	private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
@@ -160,7 +162,11 @@ public final class ScanService {
 		Map<String, Map<String, Double>> maps = new HashMap<>();
 		maps.put("insta", insta);
 		maps.put("patient", patient);
-		CostEngine engine = new CostEngine(book, maps);
+		Map<String, OfferBook> offerBooks = new HashMap<>();
+		for (BazaarProduct product : products.values()) {
+			offerBooks.put(product.itemId, product.costingBook());
+		}
+		CostEngine engine = new CostEngine(book, maps, offerBooks);
 
 		Snapshots snapshots = new Snapshots(cacheDir);
 		List<Snapshots.Row> rows = snapshots.load();
@@ -304,21 +310,13 @@ public final class ScanService {
 				lines.add("§7No crafting recipe in NEU data (dropped/bought item).");
 				return lines;
 			}
+			int qty = ITEM_BATCH_QTY;
 			Recipe bestRecipe = null;
 			double bestCost = Double.POSITIVE_INFINITY;
 			for (Recipe recipe : recipes) {
-				double total = 0;
-				boolean ok = true;
-				for (Map.Entry<String, Integer> ing : recipe.ingredients().entrySet()) {
-					double c = ctx.engine().unitCost(ing.getKey(), "insta");
-					if (Double.isInfinite(c)) {
-						ok = false;
-						break;
-					}
-					total += c * ing.getValue();
-				}
-				if (ok && recipe.outputCount() > 0 && total / recipe.outputCount() < bestCost) {
-					bestCost = total / recipe.outputCount();
+				double c = ctx.engine().recipeUnitCost(recipe, qty, "insta");
+				if (c < bestCost) {
+					bestCost = c;
 					bestRecipe = recipe;
 				}
 			}
@@ -326,12 +324,18 @@ public final class ScanService {
 				lines.add("§7Recipe exists but ingredients lack bazaar prices right now.");
 				return lines;
 			}
-			lines.add("§7Cheapest craft §f" + fmtCoins(bestCost) + "/unit §7(output ×" + bestRecipe.outputCount() + ")");
-			Map<String, Integer> sortedIngs = new LinkedHashMap<>(bestRecipe.ingredients());
-			for (Map.Entry<String, Integer> ing : sortedIngs.entrySet()) {
-				double unit = ctx.engine().unitCost(ing.getKey(), "insta");
-				lines.add("§8  " + ing.getValue() + "× §f" + ctx.book().displayName(ing.getKey())
-						+ " §7@ " + fmtCoins(unit));
+			double single = ctx.engine().craftCost(itemId, "insta", 1);
+			double buyOnly = ctx.engine().buyOnlyCost(itemId, "insta", 1);
+			lines.add("§7Cheapest craft, batch of " + qty + " §f" + fmtCoins(bestCost) + "/unit");
+			lines.add("§7Cheapest craft, 1 unit §f" + fmtCoins(single) + "/unit §7· buy every ingredient, 1 unit §f"
+					+ fmtCoins(buyOnly) + "/unit");
+			long batches = (qty + bestRecipe.outputCount() - 1) / bestRecipe.outputCount();
+			lines.add("§7Ingredients for the batch (priced at the depth consumed):");
+			for (Map.Entry<String, Integer> ing : bestRecipe.ingredients().entrySet()) {
+				long need = ing.getValue() * batches;
+				double unit = ctx.engine().unitCost(ing.getKey(), "insta", need);
+				lines.add("§8  " + need + "× §f" + ctx.book().displayName(ing.getKey())
+						+ " §7@ " + fmtCoins(unit) + "/unit");
 			}
 
 			if (product != null && product.instaBuy > 0) {

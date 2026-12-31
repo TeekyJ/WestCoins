@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from westcoins.models import BazaarProduct, Recipe, VelocityInfo
+from westcoins.models import BazaarProduct, OfferBook, Recipe, VelocityInfo
 from westcoins.providers.coflnet import parse_item_page_text
 from westcoins.providers.hypixel import parse_bazaar_payload
 from westcoins.providers.snapshots import SnapshotStore
@@ -48,6 +48,77 @@ def make_product(item_id, insta_buy, insta_sell, offer_volume=1000, offer_book=N
         offer_book=offer_book if offer_book is not None else [(insta_buy, offer_volume)],
         bid_book=bid_book if bid_book is not None else [(insta_sell, 500)],
     )
+
+
+# ---------------------------------------------------------------------------
+# Depth-aware (bulk) costing
+# ---------------------------------------------------------------------------
+
+class TestDepthAwareCosting(unittest.TestCase):
+    def test_offer_book_walks_levels(self):
+        ob = OfferBook(levels=[(10.0, 5), (12.0, 10)], total_volume=15)
+        self.assertEqual(ob.cost(0), 0.0)
+        self.assertAlmostEqual(ob.cost(1), 10.0)
+        self.assertAlmostEqual(ob.cost(5), 50.0)
+        self.assertAlmostEqual(ob.cost(8), 50.0 + 3 * 12.0)
+        self.assertAlmostEqual(ob.cost(15), 50.0 + 10 * 12.0)
+        # more than the open volume cannot be bought instantly
+        self.assertEqual(ob.cost(16), float("inf"))
+
+    def test_offer_book_extrapolates_past_visible_levels(self):
+        # total volume is larger than the visible top levels
+        ob = OfferBook(levels=[(10.0, 5)], total_volume=100)
+        self.assertAlmostEqual(ob.cost(10), 50.0 + 5 * 10.0)
+
+    def test_bulk_ingredient_is_priced_by_depth_not_top_of_book(self):
+        # Like Fine Sapphire needing 80 Flawed: the best offer alone is not enough.
+        book = make_book({"FINE": [("FLAWED", 80)]})
+        offers = {"FLAWED": OfferBook(levels=[(10.0, 23), (11.0, 57)], total_volume=80)}
+        engine = CostEngine(book, {"insta": {"FLAWED": 10.0}}, offer_books=offers)
+        # 23 @ 10 + 57 @ 11 = 857, not 80 @ 10 = 800
+        self.assertAlmostEqual(engine.craft_cost("FINE", "insta", 1), 857.0)
+        self.assertAlmostEqual(engine.buy_only_cost("FINE", "insta", 1), 857.0)
+
+    def test_nested_craft_scales_ingredients_through_the_chain(self):
+        # FINE needs 80 FLAWED, each FLAWED needs 80 ROUGH. Crafting FLAWED is
+        # 6400 ROUGH, far more than the top of the ROUGH book.
+        book = make_book({"FINE": [("FLAWED", 80)], "FLAWED": [("ROUGH", 80)]})
+        offers = {
+            "ROUGH": OfferBook(levels=[(3.0, 10), (4.0, 100)], total_volume=10_000),
+            "FLAWED": OfferBook(levels=[(500.0, 80)], total_volume=80),
+        }
+        engine = CostEngine(book, {"insta": {}}, offer_books=offers)
+        # 80 FLAWED: buying costs 80 * 500 = 40000; crafting walks 6400 ROUGH
+        # = 10 * 3 + 6390 * 4 = 25590 (about 320 each), so crafting wins.
+        flawed_80 = engine.unit_cost("FLAWED", "insta", 80)
+        self.assertAlmostEqual(flawed_80, (10 * 3 + 6390 * 4) / 80)
+        # FINE for one unit: 80 FLAWED at the crafted cost
+        self.assertAlmostEqual(engine.craft_cost("FINE", "insta", 1), 80 * flawed_80)
+        # buying every ingredient outright is 80 FLAWED at 500 each
+        self.assertAlmostEqual(engine.buy_only_cost("FINE", "insta", 1), 80 * 500.0)
+
+    def test_batch_quantity_changes_craft_cost(self):
+        # A batch of 16 walks deeper than a single unit does.
+        book = make_book({"B": [("A", 4)]})
+        offers = {"A": OfferBook(levels=[(10.0, 4), (20.0, 100)], total_volume=104)}
+        engine = CostEngine(book, {"insta": {}}, offer_books=offers)
+        single = engine.craft_cost("B", "insta", 1)  # 4 A: 4 * 10 = 40
+        batch = engine.craft_cost("B", "insta", 16)  # 64 A: 4*10 + 60*20 = 1240, /16
+        self.assertAlmostEqual(single, 40.0)
+        self.assertAlmostEqual(batch, (4 * 10 + 60 * 20) / 16)
+        self.assertGreater(batch, single)
+
+    def test_buy_only_ignores_intermediate_crafting(self):
+        book = make_book({"F": [("M", 2)], "M": [("R", 2)]})
+        offers = {
+            "M": OfferBook(levels=[(1000.0, 10)], total_volume=10),
+            "R": OfferBook(levels=[(1.0, 10)], total_volume=10),
+        }
+        engine = CostEngine(book, {"insta": {}}, offer_books=offers)
+        # crafting M from R costs 2, far below buying it at 1000
+        self.assertAlmostEqual(engine.craft_cost("F", "insta", 1), 4.0)
+        # buying every ingredient outright uses the M book price
+        self.assertAlmostEqual(engine.buy_only_cost("F", "insta", 1), 2000.0)
 
 
 # ---------------------------------------------------------------------------

@@ -2,7 +2,42 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
+
+
+@dataclass
+class OfferBook:
+    """Sell offers for one product, cheapest first, used to price bulk insta-buys.
+
+    ``levels`` is the visible top of the book as (price, units). ``total_volume``
+    is the full open offer volume, which can include units below the visible
+    levels (Hypixel returns only the top ~30 levels).
+    """
+
+    levels: list[tuple[float, int]]
+    total_volume: int = 0
+
+    def cost(self, units: float) -> float:
+        """Total coins to insta-buy ``units``, walking the book from the cheapest offer.
+
+        Returns inf when the book cannot supply that many units. Units beyond
+        the visible levels are priced at the deepest visible level.
+        """
+        if units <= 0:
+            return 0.0
+        visible = sum(amount for _, amount in self.levels)
+        if not self.levels or units > max(self.total_volume, visible):
+            return math.inf
+        remaining = float(units)
+        total = 0.0
+        for price, amount in self.levels:
+            take = min(remaining, float(amount))
+            total += take * price
+            remaining -= take
+            if remaining <= 0:
+                return total
+        return total + remaining * self.levels[-1][0]
 
 
 @dataclass
@@ -32,6 +67,17 @@ class BazaarProduct:
     # (price, amount) pairs, display + fallback only
     offer_book: list[tuple[float, int]] = field(default_factory=list)  # cheapest first
     bid_book: list[tuple[float, int]] = field(default_factory=list)  # highest first
+
+    def costing_book(self) -> OfferBook:
+        """Offer book used to price bulk insta-buys of this product."""
+        if self.offer_book:
+            levels = list(self.offer_book)
+        elif self.insta_buy > 0:
+            # Summary missing: price at the best offer, but only up to the known volume.
+            levels = [(self.insta_buy, 0)]
+        else:
+            levels = []
+        return OfferBook(levels=levels, total_volume=self.offer_volume)
 
     def depth_at_or_below_best(self) -> int:
         """Queue ahead of a new sell offer: units already in open sell offers.
