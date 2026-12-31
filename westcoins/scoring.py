@@ -137,6 +137,8 @@ def evaluate_product(
     confidence = 0.35
     if velocity.source == "coflnet":
         confidence = 0.85
+    elif velocity.source == "bazaar-moving":
+        confidence = 0.8
     elif velocity.source == "snapshot":
         confidence = 0.6
     if baseline_price:

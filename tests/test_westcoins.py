@@ -137,16 +137,45 @@ class TestCostEngine(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestBazaarParsing(unittest.TestCase):
-    def test_parse_summaries_win_over_quick_status(self):
+    def test_quick_status_wins_over_stale_summary_dust(self):
         payload = {
             "success": True,
             "products": {
                 "X": {
                     "product_id": "X",
-                    # deliberately inconsistent quick_status
-                    "quick_status": {"sellPrice": 111, "buyPrice": 222,
-                                     "sellVolume": 900, "buyVolume": 800,
-                                     "sellOrders": 5, "buyOrders": 4},
+                    "quick_status": {
+                        "sellPrice": 600000.2, "buyPrice": 1047295.05,
+                        "sellVolume": 308, "buyVolume": 167,
+                        "sellOrders": 7, "buyOrders": 144,
+                        "sellMovingWeek": 26, "buyMovingWeek": 30,
+                    },
+                    # summary contains stale dust levels that must NOT win
+                    "sell_summary": [
+                        {"pricePerUnit": 600000.2, "amount": 32, "orders": 1},
+                        {"pricePerUnit": 57862.0, "amount": 1, "orders": 1},
+                        {"pricePerUnit": 0.1, "amount": 256, "orders": 1},
+                    ],
+                    "buy_summary": [
+                        {"pricePerUnit": 1369108.1, "amount": 2, "orders": 1},
+                        {"pricePerUnit": 1047295.05, "amount": 1, "orders": 1},
+                    ],
+                }
+            },
+        }
+        products = parse_bazaar_payload(payload)
+        p = products["X"]
+        self.assertEqual(p.insta_buy, 600000.2)     # quick_status.sellPrice
+        self.assertEqual(p.insta_sell, 1047295.05)  # quick_status.buyPrice
+        self.assertEqual(p.depth_at_or_below_best(), 308)  # official sell depth
+        self.assertEqual(p.sell_moving_week, 26.0)
+        self.assertEqual(p.buy_moving_week, 30.0)
+
+    def test_falls_back_to_summaries_without_quick_status(self):
+        payload = {
+            "success": True,
+            "products": {
+                "X": {
+                    "product_id": "X",
                     "sell_summary": [
                         {"pricePerUnit": 500.0, "amount": 10, "orders": 1},
                         {"pricePerUnit": 450.0, "amount": 30, "orders": 2},
@@ -162,8 +191,8 @@ class TestBazaarParsing(unittest.TestCase):
         p = products["X"]
         self.assertEqual(p.insta_buy, 450.0)   # cheapest sell offer
         self.assertEqual(p.insta_sell, 300.0)  # highest buy order
-        self.assertEqual(p.depth_at_or_below_best(), 30)
-        self.assertEqual(p.sell_volume, 900)
+        self.assertEqual(p.sell_volume, 0)
+        self.assertEqual(p.depth_at_or_below_best(), 0)
 
 
 # ---------------------------------------------------------------------------

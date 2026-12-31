@@ -116,6 +116,8 @@ public final class Scoring {
 		double confidence = 0.35;
 		if ("coflnet".equals(opp.velocitySource)) {
 			confidence = 0.85;
+		} else if ("bazaar-moving".equals(opp.velocitySource)) {
+			confidence = 0.8;
 		} else if ("snapshot".equals(opp.velocitySource)) {
 			confidence = 0.6;
 		}

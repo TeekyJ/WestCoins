@@ -3,13 +3,14 @@
 Endpoint: https://api.hypixel.net/v2/skyblock/bazaar  (public, no key needed)
 
 quick_status semantics (verified against live payloads):
-  sellPrice  = lowest sell offer  -> what you pay to insta-BUY, and the price
-               a matching sell order fills at
-  buyPrice   = highest buy order   -> what you get insta-SELLING
+  sellPrice  = authoritative insta-BUY price (lowest real sell offer)
+  buyPrice   = authoritative insta-SELL price (highest real buy order)
   sellVolume / buyVolume = total open order quantity (depth, NOT throughput)
+  sellMovingWeek / buyMovingWeek = real 7-day throughput (velocity source)
 
-We parse the order-book summaries defensively (min sell offer / max buy
-order) so a briefly inconsistent quick_status can't poison the numbers.
+The sell_summary / buy_summary order books also contain stale dust levels
+(e.g. 256 units at 0.1 coins) that poison naive min/max picks, so we use
+quick_status prices and only fall back to the summaries when it's missing.
 """
 
 from __future__ import annotations
@@ -54,8 +55,16 @@ def parse_bazaar_payload(payload: dict) -> dict[str, BazaarProduct]:
         sell_book.sort(key=lambda p: p[0])  # cheapest first
         buy_book.sort(key=lambda p: -p[0])  # highest first
 
-        insta_buy = sell_book[0][0] if sell_book else float(qs.get("sellPrice", 0) or 0)
-        insta_sell = buy_book[0][0] if buy_book else float(qs.get("buyPrice", 0) or 0)
+        # quick_status.sellPrice / buyPrice are the authoritative insta-buy /
+        # insta-sell prices. The order-book summaries also contain stale dust
+        # levels (e.g. 256 units at 0.1 coins) that poison naive min/max picks,
+        # so only fall back to them when quick_status is missing.
+        insta_buy = float(qs.get("sellPrice", 0) or 0)
+        if insta_buy <= 0 and sell_book:
+            insta_buy = sell_book[0][0]
+        insta_sell = float(qs.get("buyPrice", 0) or 0)
+        if insta_sell <= 0 and buy_book:
+            insta_sell = buy_book[0][0]
 
         products[item_id] = BazaarProduct(
             item_id=item_id,
@@ -65,6 +74,8 @@ def parse_bazaar_payload(payload: dict) -> dict[str, BazaarProduct]:
             buy_volume=int(qs.get("buyVolume", 0) or 0),
             sell_orders=int(qs.get("sellOrders", 0) or 0),
             buy_orders=int(qs.get("buyOrders", 0) or 0),
+            sell_moving_week=float(qs.get("sellMovingWeek", 0) or 0),
+            buy_moving_week=float(qs.get("buyMovingWeek", 0) or 0),
             sell_book=sell_book,
             buy_book=buy_book,
         )

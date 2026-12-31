@@ -10,25 +10,25 @@ class BazaarProduct:
     """One product from the Hypixel bazaar API order books."""
 
     item_id: str
-    insta_buy: float  # lowest sell offer — what you pay to insta-buy / get if a sell order fills at best offer
-    insta_sell: float  # highest buy order — what you get insta-selling
-    sell_volume: int = 0  # total quantity across all sell offers
-    buy_volume: int = 0  # total quantity across all buy orders
+    insta_buy: float  # quick_status.sellPrice — authoritative insta-buy price
+    insta_sell: float  # quick_status.buyPrice — authoritative insta-sell price
+    sell_volume: int = 0  # open sell depth (quick_status.sellVolume)
+    buy_volume: int = 0  # open buy depth (quick_status.buyVolume)
     sell_orders: int = 0
     buy_orders: int = 0
-    # (price, amount) pairs, best first
+    sell_moving_week: float = 0.0  # real 7-day sell throughput (quick_status)
+    buy_moving_week: float = 0.0  # real 7-day buy throughput (quick_status)
+    # (price, amount) pairs (display only; summaries contain stale dust levels)
     sell_book: list[tuple[float, int]] = field(default_factory=list)
     buy_book: list[tuple[float, int]] = field(default_factory=list)
 
     def depth_at_or_below_best(self) -> int:
-        """Quantity sitting in sell offers at or below the insta-buy price.
+        """Queue depth: quick_status.sellVolume is the official open sell depth.
 
-        That's the queue ahead of (and tied with) a sell order placed at the
-        current best offer.
+        The sell_summary book also contains stale dust orders (e.g. 256 units
+        at 0.1 coins) that poison a naive sum, so prefer the official number.
         """
-        if not self.sell_book or self.insta_buy <= 0:
-            return self.sell_volume
-        return sum(amount for price, amount in self.sell_book if price <= self.insta_buy)
+        return self.sell_volume
 
 
 @dataclass

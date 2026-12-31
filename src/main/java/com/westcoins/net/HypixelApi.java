@@ -54,8 +54,18 @@ public final class HypixelApi {
 			List<BazaarProduct.Level> buyBook = parseBook(data, "buy_summary");
 			buyBook.sort((a, b) -> Double.compare(b.price(), a.price()));
 
-			double instaBuy = !sellBook.isEmpty() ? sellBook.get(0).price() : optDouble(qs, "sellPrice", 0);
-			double instaSell = !buyBook.isEmpty() ? buyBook.get(0).price() : optDouble(qs, "buyPrice", 0);
+			// quick_status.sellPrice / buyPrice are the authoritative insta-buy /
+			// insta-sell prices. The order-book summaries also contain stale dust
+			// levels (e.g. 256 units at 0.1 coins) that poison naive min/max picks,
+			// so only fall back to them when quick_status is missing.
+			double instaBuy = optDouble(qs, "sellPrice", 0);
+			if (instaBuy <= 0 && !sellBook.isEmpty()) {
+				instaBuy = sellBook.get(0).price();
+			}
+			double instaSell = optDouble(qs, "buyPrice", 0);
+			if (instaSell <= 0 && !buyBook.isEmpty()) {
+				instaSell = buyBook.get(0).price();
+			}
 
 			products.put(itemId, new BazaarProduct(
 					itemId, instaBuy, instaSell,
@@ -63,6 +73,8 @@ public final class HypixelApi {
 					(int) optDouble(qs, "buyVolume", 0),
 					(int) optDouble(qs, "sellOrders", 0),
 					(int) optDouble(qs, "buyOrders", 0),
+					optDouble(qs, "sellMovingWeek", 0),
+					optDouble(qs, "buyMovingWeek", 0),
 					sellBook, buyBook));
 		}
 		return products;

@@ -171,6 +171,11 @@ public final class ScanService {
 		if (stats != null && stats.weeklyInstaBuys != null) {
 			return VelocityInfo.of(stats.weeklyInstaBuys / 7.0, "coflnet");
 		}
+		// Hypixel quick_status sellMovingWeek is real 7-day bazaar throughput.
+		BazaarProduct product = ctx.products().get(itemId);
+		if (product != null && product.sellMovingWeek > 0) {
+			return VelocityInfo.of(product.sellMovingWeek / 7.0, "bazaar-moving");
+		}
 		VelocityInfo snap = ctx.snapshots().velocityEstimate(itemId, ctx.rows());
 		return snap.known() ? snap : VelocityInfo.NONE;
 	}

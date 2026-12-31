@@ -10,21 +10,25 @@ public final class BazaarProduct {
 	}
 
 	public final String itemId;
-	/** Lowest sell offer — what you pay to insta-buy; a matching sell order fills here. */
+	/** quick_status.sellPrice — authoritative insta-buy price (lowest real sell offer). */
 	public final double instaBuy;
-	/** Highest buy order — what you get insta-selling. */
+	/** quick_status.buyPrice — authoritative insta-sell price (highest real buy order). */
 	public final double instaSell;
 	public final int sellVolume;
 	public final int buyVolume;
 	public final int sellOrders;
 	public final int buyOrders;
-	/** Ascending by price. */
+	/** Real 7-day throughput from quick_status (items moved), used for velocity. */
+	public final double sellMovingWeek;
+	public final double buyMovingWeek;
+	/** Ascending by price (display only; contains stale dust levels). */
 	public final List<Level> sellBook;
-	/** Descending by price. */
+	/** Descending by price (display only; contains stale dust levels). */
 	public final List<Level> buyBook;
 
 	public BazaarProduct(String itemId, double instaBuy, double instaSell,
 			int sellVolume, int buyVolume, int sellOrders, int buyOrders,
+			double sellMovingWeek, double buyMovingWeek,
 			List<Level> sellBook, List<Level> buyBook) {
 		this.itemId = itemId;
 		this.instaBuy = instaBuy;
@@ -33,21 +37,18 @@ public final class BazaarProduct {
 		this.buyVolume = buyVolume;
 		this.sellOrders = sellOrders;
 		this.buyOrders = buyOrders;
+		this.sellMovingWeek = sellMovingWeek;
+		this.buyMovingWeek = buyMovingWeek;
 		this.sellBook = sellBook;
 		this.buyBook = buyBook;
 	}
 
-	/** Quantity sitting in sell offers at or below the insta-buy price (your queue). */
+	/**
+	 * Queue depth: quick_status.sellVolume is the official open sell depth.
+	 * The sell_summary book also contains stale dust orders (e.g. 256 units at
+	 * 0.1 coins) that would poison a naive sum, so prefer the official number.
+	 */
 	public int depthAtOrBelowBest() {
-		if (sellBook == null || sellBook.isEmpty() || instaBuy <= 0) {
-			return sellVolume;
-		}
-		int depth = 0;
-		for (Level level : sellBook) {
-			if (level.price() <= instaBuy) {
-				depth += level.amount();
-			}
-		}
-		return depth;
+		return sellVolume;
 	}
 }

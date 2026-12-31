@@ -154,6 +154,15 @@ class Context:
                     )
                 baseline = stats.get("avg_sell_price")
 
+        if velocity.per_day is None and self.products:
+            # Hypixel quick_status sellMovingWeek is real 7-day bazaar throughput.
+            prod = self.products.get(item_id)
+            if prod is not None and prod.sell_moving_week > 0:
+                velocity = VelocityInfo(
+                    per_day=prod.sell_moving_week / 7.0,
+                    source="bazaar-moving",
+                )
+
         if velocity.per_day is None and self.store is not None:
             snap_v = self.store.velocity_estimate(item_id, self.snapshot_rows)
             if snap_v.per_day is not None:
