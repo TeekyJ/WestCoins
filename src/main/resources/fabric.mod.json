@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "westcoins",
+  "version": "${version}",
+  "name": "WestCoins",
+  "description": "Sell-order crafted-flip scanner: finds bazaar crafts whose recipe cost is far below the sell-order fill price, ranked by velocity, inflation and safety. Commands: /westcoins scan, /westcoins item <ID>, /westcoins help.",
+  "authors": ["TeekyJ"],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.westcoins.WestCoinsClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
